@@ -1,0 +1,36 @@
+Lab 13 - Semaphores in Your Own Kernel (xv6)
+st. gr. FAF-242, Biriucov Alexandr
+
+Observe answers
+===============
+
+1. Without the lock, why do the letters mix? (How many system calls does one line cost?)
+
+One line has 30 letters and a newline, and mix.c writes them one by one with
+write(1, p, 1). So one line costs 31 system calls. The two processes run on
+different CPUs at the same time (make qemu uses 3 CPUs), and between two
+write() calls of one process the other process can write its own letter.
+Nothing makes the 31 writes of a line indivisible, so the letters A and b
+are interleaved.
+
+2. With the lock every line is whole. Which two lines of mix.c make one line a critical section?
+
+In lines(): "if (uselock) sem_down(3);" before the letters loop, and
+"if (uselock) sem_up(3);" after it. Semaphore 3 starts at 1 (sem_init(3, 1)),
+so it works as a lock: only one process at a time can be between sem_down(3)
+and sem_up(3), and the other one sleeps in sem_down until the line is finished.
+
+3. In sem_down the test is "while (s->value == 0)", not "if". Why can a process wake up and still find 0?
+
+sem_up calls wakeup(s), which wakes EVERY process that sleeps on that semaphore,
+but sem_up adds only one unit. The first process that gets the spinlock takes
+the unit (value becomes 0 again); the others wake up and find 0, so they must
+check again and go back to sleep. A process can also be woken because it was
+killed. With "if" such a process would continue and make the value negative.
+
+4. sem_down calls release(&s->lock) BEFORE sleep(). What would go wrong if it slept holding the spinlock?
+
+sem_up needs the same spinlock to increase the value. If the sleeping process
+kept it, sem_up would spin on acquire() forever, so nobody could ever wake the
+sleeper: a deadlock. In addition, a held spinlock keeps interrupts off on that
+CPU, and xv6 does not allow switching to another process while holding a lock.
